@@ -1,10 +1,24 @@
-  import React from 'react';
+  import React, { useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Check } from 'lucide-react-native';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { auth, firestore } from '@/config/firebase';
+import { readVerificationStatus } from '@/utils/verification';
 
 export default function ApplicationSubmitted() {
   const router = useRouter();
+
+  // Waiting screen reacts live: approved -> dashboard, rejected -> reason + start afresh.
+  useEffect(() => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    return onSnapshot(doc(firestore, 'drivers', uid), (snap) => {
+      const status = readVerificationStatus(snap.data());
+      if (status === 'approved') router.replace('/dashboard');
+      else if (status === 'rejected') router.replace('/application-rejected');
+    });
+  }, []);
 
   const handleOK = () => {
     router.push('/dashboard');

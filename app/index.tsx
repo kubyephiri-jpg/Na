@@ -1,4 +1,5 @@
-import { readVerificationStatus } from '@/utils/verification';
+import { resolveDriverRoute, draftToContext } from '@/utils/registrationResume';
+import { useRegistration } from '@/context/RegistrationContext';
 import {
   View,
   Text,
@@ -17,9 +18,7 @@ import { useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import { Eye, EyeOff } from 'lucide-react-native';
 import { onAuthStateChanged, signInWithEmailAndPassword } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
-import { ref, get } from 'firebase/database';
-import { auth, database, firestore } from '@/config/firebase';
+import { auth } from '@/config/firebase';
 
 const { width, height } = Dimensions.get('window');
 
@@ -33,30 +32,28 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [showPendingModal, setShowPendingModal] = useState(false);
+  const { updateRegistrationData } = useRegistration();
 
+  // App start with a saved sign-in: send the driver to where they belong (dashboard, waiting, rejected,
+  // or the next registration step with what they already saved). Later auth changes (a driver registering
+  // right now, or logging in) are handled by their own screens, so this only runs once.
   useEffect(() => {
+    let first = true;
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (!first) return;
+      first = false;
       if (!user) return;
-
       try {
-        const driverSnapshot = await getDoc(doc(firestore, 'drivers', user.uid));
-        const driverData = driverSnapshot.exists() ? driverSnapshot.data() : null;
-        const verificationStatus = driverData ? readVerificationStatus(driverData) : null;
-
-        if (verificationStatus === 'approved') {
-          router.replace('/dashboard');
-        } else if (driverData?.registrationCompleted === true) {
-          // Registration finished, waiting for approval
-          router.replace('/application-submitted');
+        const r = await resolveDriverRoute(user.uid);
+        if (r.draft && r.path !== '/dashboard' && r.path !== '/application-submitted' && r.path !== '/application-rejected') {
+          updateRegistrationData(draftToContext(user.uid, r.draft));
         }
-        // Registration NOT finished: stay where we are. This login screen is still mounted under the
-        // registration screens, so redirecting here used to show the thank-you message on step 1.
+        if (r.draft || r.path === '/dashboard') router.replace(r.path as any);
       } catch (error) {
-        console.error('[v0] Persisted session redirect failed:', error);
+        console.error('Persisted session redirect failed:', error);
         router.replace('/dashboard');
       }
     });
-
     return () => unsubscribe();
   }, []);
 
@@ -74,24 +71,11 @@ export default function LoginPage() {
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
     const user = userCredential.user;
 
-    const userRef = ref(database, `users/${user.uid}`);
-      const snapshot = await get(userRef);
-
-      if (snapshot.exists()) {
-        const userData = snapshot.val();
-        const status = userData.status || 'pending';
-
-        if (status === 'approved') {
-          router.replace('/dashboard');
-        } else {
-          setShowPendingModal(true);
-          setTimeout(() => {
-            router.replace('/dashboard');
-          }, 3000);
-        }
-      } else {
-        router.replace('/dashboard');
+      const r = await resolveDriverRoute(user.uid);
+      if (r.draft && r.path !== '/dashboard' && r.path !== '/application-submitted' && r.path !== '/application-rejected') {
+        updateRegistrationData(draftToContext(user.uid, r.draft));
       }
+      router.replace(r.path as any);
     } catch (error: any) {
       console.error('Login error:', error);
       if (error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {

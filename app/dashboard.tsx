@@ -167,6 +167,9 @@ import TripsHistory from '@/components/TripsHistory';
 import { useDriverTripHistory } from '@/hooks/useDriverTripHistory';
 import DriverSettings from '@/components/DriverSettings';
 import BottomNav from '@/components/BottomNav';
+import NotificationBell from '@/components/NotificationBell';
+import NotificationsPanel from '@/components/NotificationsPanel';
+import { useDriverNotifications } from '@/hooks/useDriverNotifications';
 
 let backgroundGeolocationPlugin: BackgroundGeolocationPlugin | null = null;
 const getBackgroundGeolocation = () => {
@@ -176,9 +179,6 @@ const getBackgroundGeolocation = () => {
   return backgroundGeolocationPlugin;
 };
 const { width, height } = Dimensions.get('window');
-
-// Which tab to open when the dashboard is rebuilt (set before leaving to a Settings page).
-let pendingDashTab: string | null = null;
 
 export default function Dashboard() {
   const router = useRouter();
@@ -202,15 +202,7 @@ export default function Dashboard() {
   };
   const [locationPermissionDenied, setLocationPermissionDenied] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  // Coming back from a Settings page (Security, Vehicle...) must land on Settings, not on Home.
-  const [activeTab, setActiveTab] = useState(() => {
-    if (pendingDashTab) { const t = pendingDashTab; pendingDashTab = null; return t; }
-    try {
-      const t = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('dashTab') : null;
-      if (t === 'settings') { sessionStorage.removeItem('dashTab'); return 'settings'; }
-    } catch { /* storage not available */ }
-    return 'home';
-  });
+  const [activeTab, setActiveTab] = useState('home');
 
   // Active ride state for location updates (trip managed by GlobalTripRequestPanel)
   const [rtdbActive, setRtdbActive] = useState<{ orderId: string; status: string } | null>(null);
@@ -260,6 +252,21 @@ export default function Dashboard() {
   activeRideStatusRef.current = effectiveRideStatus;
   const { activeTrip, liveOrder, driverStatus, storeCallable, tripStatus, workflowType, markers, activePolyline, showPolyline, arrivalTime } =
   useActiveTrip(driverId, activeOrder, vehiclePosition);
+  // Aletwende notifications: the bell, the Settings > Notifications card and the Settings badge share this.
+  const notif = useDriverNotifications(driverId);
+  const [showNotifs, setShowNotifs] = useState(false);
+  const notifPanel = (
+    <NotificationsPanel
+      visible={showNotifs}
+      items={notif.items}
+      popup={notif.popup}
+      onClosePopup={notif.dismissPopup}
+      onOpenPanel={() => setShowNotifs(true)}
+      onOpened={notif.markAllRead}
+      onClose={() => setShowNotifs(false)}
+      onReply={notif.sendReply}
+    />
+  );
 
   // The driver has left the route: get a new one from where they are now.
   // 1) The backend saves it to the order (client app) and to the driver's request, and the map redraws it.
@@ -1253,19 +1260,16 @@ export default function Dashboard() {
   }
 
 if (activeTab === 'trips') {
-  return <View style={styles.container}><TripsHistory driverId={driverId} /><BottomNav activeTab="trips" onChange={(tab) => setActiveTab(tab)} onInboxPress={handleInboxPress} unreadCount={unreadCount} /></View>;
+  return <View style={styles.container}><TripsHistory driverId={driverId} /><BottomNav activeTab="trips" onChange={(tab) => setActiveTab(tab)} onInboxPress={handleInboxPress} unreadCount={unreadCount} settingsBadge={notif.unread} />{notifPanel}</View>;
   }
   
 if (activeTab === 'settings') {
-  return <View style={styles.container}><DriverSettings driverData={driverData} hasActiveTrip={hasActiveTrip} beforeLogout={async () => { clearLocationHeartbeat(); await stopTracking(); if (driverId) await clearDriverPresence(driverId); }} onNavigate={(route) => {
-  if (route === 'Vehicle and Documents' || route.toLowerCase() === 'security') {
-    pendingDashTab = 'settings'; // survives the dashboard being rebuilt when the driver comes back
-    try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem('dashTab', 'settings'); } catch { /* storage not available */ }
-  }
-  if (route === 'Vehicle and Documents') router.push('/vehicle-information');
+  return <View style={styles.container}><DriverSettings driverData={driverData} notifBadge={notif.unread} hasActiveTrip={hasActiveTrip} beforeLogout={async () => { clearLocationHeartbeat(); await stopTracking(); if (driverId) await clearDriverPresence(driverId); }} onNavigate={(route) => {
+  if (route === 'Notifications') setShowNotifs(true);
+  else if (route === 'Vehicle and Documents') router.push('/vehicle-information');
   else if (route.toLowerCase() === 'security') router.push('/forgot-password');
   else Alert.alert(route, 'This section is coming soon.');
-  }} /><BottomNav activeTab="settings" onChange={(tab) => setActiveTab(tab)} onInboxPress={handleInboxPress} unreadCount={unreadCount} /></View>;
+  }} /><BottomNav activeTab="settings" onChange={(tab) => setActiveTab(tab)} onInboxPress={handleInboxPress} unreadCount={unreadCount} settingsBadge={notif.unread} />{notifPanel}</View>;
   }
 
 
@@ -1296,6 +1300,9 @@ if (activeTab === 'settings') {
         onClose={() => setShowInboxPanel(false)}
         driverId={driverId}
       />
+
+      <NotificationBell count={notif.unread} onPress={() => setShowNotifs(true)} />
+      {notifPanel}
 
       {/* TOAST NOTIFICATION */}
       <ToastNotification
@@ -1505,7 +1512,10 @@ if (activeTab === 'settings') {
           <Text style={[styles.navLabel, activeTab === 'trips' && styles.navLabelActive]}>Trips</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.navItem} onPress={() => setActiveTab('settings')}>
-          <Settings color={activeTab === 'settings' ? '#4285F4' : '#999'} size={26} />
+          <View style={styles.iconWrapper}>
+            <Settings color={activeTab === 'settings' ? '#4285F4' : '#999'} size={26} />
+            {notif.unread > 0 && (<View style={styles.badge}><Text style={styles.badgeText}>{notif.unread > 9 ? '9+' : notif.unread}</Text></View>)}
+          </View>
           <Text style={[styles.navLabel, activeTab === 'settings' && styles.navLabelActive]}>Settings</Text>
         </TouchableOpacity>
       </View>

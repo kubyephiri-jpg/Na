@@ -5,16 +5,24 @@ interface RegistrationHeaderProps {
   title?: string;
   showHelp?: boolean;
   onClose?: () => void;
+  onBack?: () => void;
 }
 
 export default function RegistrationHeader({
   title = 'Sign Up',
   showHelp = true,
   onClose,
+  onBack,
 }: RegistrationHeaderProps) {
   return (
     <View style={styles.header}>
-      <View style={styles.placeholder} />
+      {onBack ? (
+        <TouchableOpacity onPress={onBack} style={styles.placeholder} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+          <Text style={{ color: '#4a9eff', fontSize: 30, lineHeight: 32 }}>‹</Text>
+        </TouchableOpacity>
+      ) : (
+        <View style={styles.placeholder} />
+      )}
       <Text style={styles.headerText}>{title}</Text>
       {showHelp ? (
         <TouchableOpacity>

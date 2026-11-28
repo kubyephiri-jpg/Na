@@ -292,7 +292,7 @@ export default function PersonalInfoPage() {
 
   return (
     <View style={styles.container}>
-      <RegistrationHeader title="Sign Up" showHelp={true} />
+      <RegistrationHeader title="Sign Up" showHelp={true} onBack={() => router.replace('/')} />
 
       <View style={styles.titleContainer}>
         <Text style={styles.title}>Personal information</Text>

@@ -217,6 +217,7 @@ export default function RootLayout() {
               <Stack.Screen name="vehicle-information" />
               <Stack.Screen name="chooseLocation" />
               <Stack.Screen name="application-submitted" />
+              <Stack.Screen name="application-rejected" options={{ gestureEnabled: false }} />
               <Stack.Screen name="forgot-password" />
               <Stack.Screen name="+not-found" />
             </Stack>
